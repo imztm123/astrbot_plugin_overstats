@@ -1,4 +1,4 @@
-# overstats · 社区维护版（v2.7.8）
+# overstats · 社区维护版（v2.7.9）
 
 > ## ⚠️ 声明
 >
@@ -7,12 +7,60 @@
 > - 原作者：**[@Zzzzzzouhang](https://github.com/Zzzzzzouhang)**（插件本体）
 > - 后端服务：[`Zzzzzzouhang/Overstats`](https://github.com/Zzzzzzouhang/Overstats) / [`AddOneSecondL/Overstats`](https://github.com/AddOneSecondL/Overstats)
 > - 维护：**社区维护版**（[`imztm123`](https://github.com/imztm123) 接手维护）
-> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.7.8`
+> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.7.9`
 > - 插件包名沿用 `astrbot_plugin_overstats`；市场身份为 `owner/name`（即 `imztm123/astrbot_plugin_overstats`），与原作者的 `Zzzzzzouhang/...` 天然隔离。市场卡片标题为「overstats（社区维护版）」以示区分
 > - 版权与许可沿用原仓库 [LICENSE](./LICENSE)
 >
 
 一款为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 打造的守望先锋数据查询插件，作为桥梁连接由网易大神接口驱动的 [Overstats](https://github.com/AddOneSecondL/Overstats) 后端服务，为群聊带来守望先锋战绩查询与资讯体验。
+
+---
+
+# 〇、本版与原版（原作者版）的区别
+
+本版基于上游 **v2.7.5** 发展，之后作者又推进到 **v2.10.0** 并做了大规模重构。**本版没有再跟进这次重构**，因此在结构、功能、判定口径上都与原版存在明显差异。这里集中说明，避免使用者混淆。
+
+## 0.1 没有跟进上游的架构重构
+
+作者在 v2.7.7 ~ v2.10.0 做的事（本版**均未跟进**）：
+
+| 上游改动 | 本版情况 | 未跟进原因 |
+|---|---|---|
+| 把并发/提示/缓存拆成 `core/domain`、`core/service`、`core/platform` 三层（v2.9.0） | 仍是 v2.7.5 的单体 `main.py` + `deploy/` 结构 | 本版已有若干本地修复（`@` 乱码、logger 合规、后端 origin 对齐），整体换架构需要全部重写 |
+| 排队体系连续重写：优先级队列（v2.7.7）→ 分层（v2.9.0）→ 取消队列、轻重双池（v2.10.0） | 保持单用户粒度限流 `UserConcurrencyLimiter` + `cmd_rate_limit` | 单人/小群场景没有排队压力，改了收益低风险高 |
+| 多后端地址与「是区吗」专属地址分流（`overstats_api_url_2/3`、`shiqu_dedicated_address_*`、`privileged_backend_*`） | 不支持，只有一个后端地址 | 本版只跑单后端 |
+| 图片 URL 直传（`image_url_upload_enabled`、`media_*`，实验功能） | 不支持，仍走 base64 发送 | 需要额外公网静态服务 |
+| 新指令「猜英雄」「英雄维基」（`features/guess.py`、`features/wiki.py`） | 暂未包含 | 待后续评估（后端接口 `ow-guess` / `ow_hero_wiki` 已具备） |
+
+**结论**：本版 ≈ 原版 v2.7.5 的骨架 + 下面这些本地修复；功能面上比原版 v2.10.0 少了几项，但已经修复的问题原版不一定有。
+
+## 0.2 「是区吗」判定口径不同（最重要）
+
+| | 原版 v2.10.0（上游 `4ba5957e` 之后） | 本版 |
+|---|---|---|
+| 喂给模型的数据 | **0-100 同英雄参考指数**（50 = 同英雄同段位中位数） | **具体局内数值**：消灭、阵亡、最后一击、伤害、治疗、命中率… |
+| 提示词约束 | 明确禁止出现原始数字 | 明确要求基于真实数值点评 |
+| 输出观感 | 「各项指数 78/65，指数结构不错」 | 「26 消灭、2 阵亡、12 最后一击，命中率 42%」 |
+| 配套后端 | `Overstats` 需为「指数口径」版本 | 配套后端已把 `src/modules/dashen_shiqu/` **回退到指数化之前的版本**（`02fa2a5d`） |
+
+> ⚠️ 因此**本版插件必须搭配本仓库维护的后端**（[`imztm123/Overstats`](https://github.com/imztm123/Overstats)）。若把 `backend_repo_url` 指回原作者后端，判定书会变回指数口径，插件侧提示词与后端数据结构不匹配。
+
+## 0.3 本版独有、原版没有的修复
+
+- **AstrBot v4.29.0 出站 `@` 乱码**：消息链不再拼接 `Comp.At`，改纯文本 + 图片（原版仍用 `At`）
+- **日志合规**：全仓统一 `from astrbot.api import logger`（原版多个 `features/*.py` 仍是 `import logging`，会触发插件市场 LLM Guard 规则）
+- **后端仓库自动对齐**：`_migrate_backend_repo_url()` 迁移旧配置、`ensure_repo_alignment()` 在插件加载/重启时修正克隆目录的 `origin`，防止从原版覆盖升级后仍拉取原作者后端
+- **部署状态显示后端仓库**：`/ow部署状态` 新增 `🌐 后端仓库` 一行，与配置不一致时直接告警
+- **`scripts/fix_shiqu_config.py`**：是区吗 LLM 配置一键修复脚本（原版无）
+- **判定书数值取整**：配套后端把 `26.56 消灭` 这类归一化小数取整，比率保留 1 位小数（原版是指数，不存在该问题）
+
+## 0.4 原版有、本版暂时没有的
+
+- 轻重双池并发 / 排队去抖
+- 多后端地址、特权后端、是区吗专属后端
+- 图片 URL 直传
+- `/ow维基`、猜英雄两个指令
+- 赛季地图统计 / 地图云图（后端已具备，插件侧尚无入口）
 
 ---
 

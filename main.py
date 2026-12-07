@@ -73,7 +73,7 @@ except ImportError:  # 插件作为顶层模块加载时
 
 from astrbot.api import logger
 
-@register("overstats_full", "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.5")
+@register("overstats_full", "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.9")
 class OverstatsPlugin(Star):
     """Overstats 全指令插件。
 
@@ -871,11 +871,44 @@ class OverstatsPlugin(Star):
         return f'{text}\n💡 {notice}'
 
     def _plain_error_result(self, event: AstrMessageEvent, text: str):
+        # 维护期上游 403 / 「限制访问」/ 他人资料拉不到的报错，统一换成中文提示，
+        # 避免把上游英文原文或「仅获取到 0 场」这类内部文案直接抛给用户。
+        if self._UPSTREAM_RESTRICT_HINT in text:
+            return event.plain_result(self._UPSTREAM_RESTRICT_HINT)
+        hit = ('403' in text) or ('限制访问' in text) or ('仅获取到' in text) or ('insufficient_matches' in text)
+        if hit:
+            return event.plain_result(self._UPSTREAM_RESTRICT_HINT)
         return event.plain_result(self._append_group_interaction_notice(event, text))
 
     def _id_resolve_err(self, prefix: str) -> str:
         """统一的 ID 解析失败提示文案，修改 id_resolve_error_hint 即可全局生效"""
         return f'❌ {prefix}：{self.id_resolve_error_hint}'
+
+    # 大神接口维护期会返回 403 / 「该账号已被限制访问」，对用户统一成一句中文提示
+    _UPSTREAM_RESTRICT_HINT = '⚠️ 大神接口暂时限制查询他人战绩（平台维护中），稍后再试。'
+
+    @staticmethod
+    def _is_upstream_restricted(error_data) -> bool:
+        """判断后端错误是否属于「上游限制查询他人战绩」。
+
+        覆盖三种形态：
+        - 上游 body 里的 code/upstream_code 为 403；
+        - 文案含 403 / 限制访问 / access ... forbidden；
+        - 维护期常见的 insufficient_matches（他人资料拉不到，最终 0 场）。
+        """
+        if not isinstance(error_data, dict):
+            return False
+        text = f"{error_data.get('message', '')} {error_data.get('error', '')} {error_data.get('details', '')}".lower()
+        if '403' in text or '限制访问' in text or 'forbidden' in text or 'restricted' in text:
+            return True
+        details = error_data.get('details')
+        if isinstance(details, dict) and str(details.get('upstream_code') or '') == '403':
+            return True
+        return error_data.get('error') == 'insufficient_matches'
+
+    def _restricted_result(self, event: AstrMessageEvent):
+        """维护期限制查询时的统一回复。"""
+        return event.plain_result(self._UPSTREAM_RESTRICT_HINT)
 
     def _bnet_err(self, cmd: str) -> str:
         """统一的战网 ID 必填错误提示"""
@@ -1107,6 +1140,13 @@ class OverstatsPlugin(Star):
                                     if resp.status == 429 or 'too many requests' in str(error_data.get('message', '')).lower():
                                         orig_msg = error_data.get('message', '')
                                         error_data['message'] = f'{orig_msg}。使用人数过多，请稍后再试或尝试自部署Overstats或astrbot_plugin_overstats'
+                                    # 维护期上游 403 / 限制访问：把英文原文换成统一中文提示，
+                                    # 各指令后续统一走 _plain_error_result 输出，不再透传上游文案。
+                                    if self._is_upstream_restricted(error_data):
+                                        error_data = dict(error_data)
+                                        error_data['error'] = 'upstream_restricted'
+                                        error_data['message'] = self._UPSTREAM_RESTRICT_HINT
+                                        return (None, error_data, 'upstream_restricted')
                                 return (None, error_data, error_data.get('error', '') if isinstance(error_data, dict) else '')
                     except Exception as e:
                         if retry and attempt < 2:

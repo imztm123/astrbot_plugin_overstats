@@ -310,6 +310,9 @@ class ShiquManager:
             if 'Could not resolve customerToken' in msg:
                 # ID 解析失败：复用插件统一文案（含"受大神接口维护影响"提示），避免透传英文技术错误
                 yield self._plugin._plain_error_result(event, self._plugin._id_resolve_err(f'{target_id} 是区吗查询失败'))
+            elif self._plugin._is_upstream_restricted(error_data):
+                # 维护期上游限制查询他人战绩：统一中文提示，不透传 403 原文
+                yield self._plugin._restricted_result(event)
             else:
                 yield event.plain_result(f"❌ {target_id} 是区吗查询失败：{msg or '后端未返回图片'}。请重试 {_SHIQU_BTN}")
             # 失败兜底：重置冷却为 0，使下次发送因 cd_raw==0 直接查询，跳过 pending 二次确认（对齐原版错误恢复）。
@@ -346,7 +349,10 @@ class ShiquManager:
             msg = ""
             if isinstance(error_data, dict):
                 msg = str(error_data.get("message") or error_data.get("error") or "")
-            yield event.plain_result(f"❌ 暂无 {target_id} 的最近判定书：{msg or '数据库记录缺失'}。")
+            if self._plugin._is_upstream_restricted(error_data):
+                yield self._plugin._restricted_result(event)
+            else:
+                yield event.plain_result(f"❌ 暂无 {target_id} 的最近判定书：{msg or '数据库记录缺失'}。")
             self._record_cmd('ow是区吗结果', False, error_code=_err_code)
             return
         async for r in self._plugin._send_image_result(event, img_bytes, "是区吗", ""):

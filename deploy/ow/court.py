@@ -220,6 +220,8 @@ class CourtManager:
                 if 'Could not resolve customerToken' in msg:
                     # ID 解析失败：复用插件统一文案（含"受大神接口维护影响"提示），避免透传英文技术错误
                     yield self._plugin._plain_error_result(event, self._plugin._id_resolve_err(f'{target_id} 第 {index + 1} 局开庭失败'))
+                elif self._plugin._is_upstream_restricted(error_data):
+                    yield self._plugin._restricted_result(event)
                 else:
                     yield event.plain_result(f"❌ {target_id} 第 {index + 1} 局开庭失败：{msg or '后端未返回图片'}。")
                 self._record_cmd('ow开庭', False, error_code=_err_code)
@@ -253,6 +255,8 @@ class CourtManager:
             if 'Could not resolve customerToken' in msg:
                 # ID 解析失败：复用插件统一文案（含"受大神接口维护影响"提示），避免透传英文技术错误
                 yield self._plugin._plain_error_result(event, self._plugin._id_resolve_err(f'暂无 {target_id} 的最近判决书'))
+            elif self._plugin._is_upstream_restricted(error_data):
+                yield self._plugin._restricted_result(event)
             else:
                 yield event.plain_result(f"❌ 暂无 {target_id} 的最近判决书：{msg or '数据库记录缺失'}。")
             self._record_cmd('ow开庭结果', False, error_code=_err_code)
