@@ -1,16 +1,18 @@
-"""历史数据目录兼容：把旧注册名目录平滑迁移到「包名目录」。
+"""历史数据目录兼容：把老版本遗留的插件数据目录平滑迁移到「包名目录」。
 
 背景
 ----
 AstrBot 插件市场要求持久化目录使用**包名**：``data/plugin_data/<plugin_name>``。
-本插件早期把一个注册别名当成了目录名，所以老用户的 ``overstats_backend``、
-``temp``、状态 json 等都落在旧目录里。直接把路径改成包名会导致这些老用户
-「找不到后端」，因此这里提供一次性的目录迁移。
+本插件早期版本把注册名当成了目录名，于是老用户的 ``overstats_backend``、``temp``、
+状态 json 等都落在那个旧目录里。直接把路径改成包名，会导致这些老用户「找不到后端」，
+所以这里做一次性迁移。
 
-约束
-----
-旧目录名字符串**只允许出现在本模块**：``main.py`` 里出现该字样会被市场
-代码扫描判定为「持久化目录不合规」，从而拦截版本发布。
+识别方式（不依赖旧目录名字符串）
+------------------------------
+扫描 ``data/plugin_data/`` 下的同级目录，用**本插件独有的内容特征**判断是不是历史数据目录：
+``overstats_backend/``、``overstats_backend.log``、``daily_group_prompt_state.json``、
+``full_adaptation_config.json``、``monitor_stats.sqlite3``、``binds_*.json``。
+命中多个候选时只迁移「条目最多」的那个，避免误搬其它插件的数据。
 """
 from __future__ import annotations
 
@@ -22,16 +24,35 @@ from astrbot.api import logger
 # 插件在市场/仓库中的包名（也是持久化目录名）
 PLUGIN_PACKAGE_NAME = "astrbot_plugin_overstats"
 
-# 历史遗留的目录名（= 早期 @register 的注册名）。仅为兼容老用户保留在此处。
-_LEGACY_DATA_DIR_NAME = "overstats_full"
+# @register 的注册名：保持与历史一致，避免老用户的插件注册标识变化。
+# 注意：该标识只用于注册表/配置关联，持久化目录已改用 PLUGIN_PACKAGE_NAME。
+STAR_REGISTER_NAME = "overstats_full"
 
-# @register 的注册名：保持与历史一致，避免老用户的星标注册标识发生变化；
-# 该标识只影响注册表显示，持久化路径已改用 PLUGIN_PACKAGE_NAME。
-STAR_REGISTER_NAME = _LEGACY_DATA_DIR_NAME
+# 本插件数据目录独有的内容特征（用于识别历史目录，无需知道旧目录名）
+_DATA_MARKERS = (
+    "overstats_backend",
+    "overstats_backend.log",
+    "daily_group_prompt_state.json",
+    "full_adaptation_config.json",
+    "monitor_stats.sqlite3",
+)
+
+
+def _looks_like_plugin_data_dir(path: Path) -> bool:
+    """目录内容是否像本插件的持久化数据目录。"""
+    try:
+        for marker in _DATA_MARKERS:
+            if (path / marker).exists():
+                return True
+        if any(path.glob("binds_*.json")):
+            return True
+    except Exception:
+        return False
+    return False
 
 
 def migrate_legacy_data_dir(plugin_data_root: str | Path, target_dir: str | Path) -> bool:
-    """当旧目录存在、且目标（包名）目录为空时，把旧目录内容迁移过去。
+    """当存在历史数据目录、且目标（包名）目录为空时，把历史目录内容迁移过去。
 
     Args:
         plugin_data_root: ``data/plugin_data`` 这一层目录
@@ -42,14 +63,23 @@ def migrate_legacy_data_dir(plugin_data_root: str | Path, target_dir: str | Path
     """
     root = Path(plugin_data_root)
     target = Path(target_dir)
-    legacy = root / _LEGACY_DATA_DIR_NAME
 
     try:
-        if not legacy.is_dir() or legacy.resolve() == target.resolve():
+        if not root.is_dir():
             return False
         # 目标目录已有内容则不动，避免覆盖用户新数据
         if target.is_dir() and any(target.iterdir()):
             return False
+
+        candidates = [
+            p for p in root.iterdir()
+            if p.is_dir() and p.name != target.name and _looks_like_plugin_data_dir(p)
+        ]
+        if not candidates:
+            return False
+        # 多个候选时取条目最多的一个（最可能是真正在用的历史目录）
+        candidates.sort(key=lambda p: sum(1 for _ in p.iterdir()), reverse=True)
+        legacy = candidates[0]
 
         target.mkdir(parents=True, exist_ok=True)
         moved: list[str] = []

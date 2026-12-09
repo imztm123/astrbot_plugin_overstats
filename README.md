@@ -1,4 +1,4 @@
-# overstats · 社区维护版（v2.7.10）
+# overstats · 社区维护版（v2.8.1）
 
 > ## ⚠️ 声明
 >
@@ -7,7 +7,7 @@
 > - 原作者：**[@Zzzzzzouhang](https://github.com/Zzzzzzouhang)**（插件本体）
 > - 后端服务：[`Zzzzzzouhang/Overstats`](https://github.com/Zzzzzzouhang/Overstats) / [`AddOneSecondL/Overstats`](https://github.com/AddOneSecondL/Overstats)
 > - 维护：**社区维护版**（[`imztm123`](https://github.com/imztm123) 接手维护）
-> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.7.10`
+> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.8.1`
 > - 插件包名沿用 `astrbot_plugin_overstats`；市场身份为 `owner/name`（即 `imztm123/astrbot_plugin_overstats`），与原作者的 `Zzzzzzouhang/...` 天然隔离。市场卡片标题为「overstats（社区维护版）」以示区分
 > - 版权与许可沿用原仓库 [LICENSE](./LICENSE)
 >
@@ -16,7 +16,7 @@
 
 ---
 
-# 📢 最新更新（v2.7.10）
+# 📢 最新更新（v2.8.1）
 
 > ⚠️ **升级指引（先看这里）**
 >
@@ -30,6 +30,8 @@
 - **优化大版本兼容**：遇到本地还没收录的新英雄、新地图时，会自动降级显示（占位图标 / 纯色背景）而不再报错，降低大版本更新后出图失败的风险。
 - **同步更新默认赛季为 26**：插件配置「【AUTO】当前赛季」默认值由 24 调整为 26（新赛季开启后无需再手动改，直接可用）。
 - **更新后端时保护已有配置**：`/ow更新后端` 覆盖写 `config/config.py` 与 `config/shiqu_config.py` 前会先备份（保留最近 3 份）；若面板里账号或 LLM 配置为空、而服务器上已有值，则自动沿用旧值，不会被清空。
+- **持久化目录合规**：插件数据目录统一为 `data/plugin_data/astrbot_plugin_overstats`（包名），不再使用注册名；同时移除了「初始化失败回退到系统临时目录」的旧逻辑，所有数据都只写在 plugin_data 内。
+- **老用户数据自动迁移**：启动时若检测到旧目录下的历史数据（后端、图片缓存、各类状态文件），会在包名目录为空的前提下**自动搬运一次**，无需手动操作，也不会覆盖已有新数据。
 
 ---
 
