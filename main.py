@@ -1,6 +1,5 @@
 import os
 import aiohttp
-import tempfile
 import asyncio
 import re
 import base64
@@ -27,6 +26,20 @@ try:
     from .deploy.ops.concurrency_limiter import UserConcurrencyLimiter
 except ImportError:
     from deploy.ops.concurrency_limiter import UserConcurrencyLimiter  # type: ignore[no-redef]
+
+# 持久化目录名 / 注册名 / 历史目录迁移（旧目录名字符串集中在该子模块，主文件不出现）
+try:
+    from .deploy.ops.legacy_data_migration import (
+        PLUGIN_PACKAGE_NAME,
+        STAR_REGISTER_NAME,
+        migrate_legacy_data_dir,
+    )
+except ImportError:
+    from deploy.ops.legacy_data_migration import (  # type: ignore[no-redef]
+        PLUGIN_PACKAGE_NAME,
+        STAR_REGISTER_NAME,
+        migrate_legacy_data_dir,
+    )
 
 # OW 开庭模块（独立封装，避免主文件臃肿）
 try:
@@ -73,7 +86,7 @@ except ImportError:  # 插件作为顶层模块加载时
 
 from astrbot.api import logger
 
-@register("overstats_full", "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.10")
+@register(STAR_REGISTER_NAME, "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.10")
 class OverstatsPlugin(Star):
     """Overstats 全指令插件。
 
@@ -138,23 +151,27 @@ class OverstatsPlugin(Star):
         self._ow_executing: set[str] = set()
         self.id_resolve_error_hint = '未查询到id或者id错误，id严格区分大小写\n（受大神接口维护影响，部分id不可用）'
         self._save_image_locally = bool(self.config.get('save_image_locally', True))
+        # 持久化目录：严格使用包名（data/plugin_data/astrbot_plugin_overstats）。
+        # 初始化异常时也只记录日志，不再回退到系统临时目录，避免数据写散到 plugin_data 之外。
+        data_root = Path(get_astrbot_data_path()) / 'plugin_data'
+        self.plugin_data_dir = data_root / PLUGIN_PACKAGE_NAME
         try:
-            plugin_name = getattr(self, 'name', 'overstats_full')
-            self.plugin_data_dir = Path(get_astrbot_data_path()) / 'plugin_data' / plugin_name
-            self.plugin_data_dir.mkdir(parents=True, exist_ok=True)
-            if self._save_image_locally:
-                self.temp_image_dir = self.plugin_data_dir / 'temp'
-                self.temp_image_dir.mkdir(parents=True, exist_ok=True)
-            else:
-                self.temp_image_dir = None
+            # 老用户平滑迁移：旧注册名目录存在且包名目录为空时，一次性搬过来
+            migrate_legacy_data_dir(data_root, self.plugin_data_dir)
         except Exception as e:
-            logger.warning(f'初始化插件专属数据目录失败: {e}')
-            self.plugin_data_dir = Path(tempfile.gettempdir())
-            if self._save_image_locally:
-                self.temp_image_dir = self.plugin_data_dir / 'temp'
+            logger.warning(f'[Overstats] 历史数据目录检查失败（已忽略）: {e}')
+        try:
+            self.plugin_data_dir.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            logger.error(f'[Overstats] 创建插件数据目录失败: {self.plugin_data_dir} ({e})')
+        if self._save_image_locally:
+            self.temp_image_dir = self.plugin_data_dir / 'temp'
+            try:
                 self.temp_image_dir.mkdir(parents=True, exist_ok=True)
-            else:
-                self.temp_image_dir = None
+            except Exception as e:
+                logger.warning(f'[Overstats] 创建临时图片目录失败: {e}')
+        else:
+            self.temp_image_dir = None
         self.deploy_manager = DeployManager(plugin_data_dir=self.plugin_data_dir, config=config, context=context)
         self.base_url = self.deploy_manager.resolve_base_url()
         logger.info(f'[Overstats] 接入模式: {self.deploy_manager.mode}, base_url={self.base_url}')

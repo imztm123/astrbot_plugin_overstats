@@ -47,13 +47,11 @@ from pathlib import Path
 DEFAULT_PLUGIN = "/AstrBot/data/plugins/astrbot_plugin_overstats"
 # AstrBot 的实际数据目录名随版本/安装方式不同：常见是
 #   data/plugin_data/astrbot_plugin_overstats/overstats_backend
-# 老版本/文档里写作
-#   data/plugin_data/overstats_full/overstats_backend
-# 不给 --backend 时按候选列表自动探测。
+# 更早的注册别名目录已由插件启动时自动迁移到包名目录，故不再列为候选；
+# 如仍指向别处，用 --backend 显式指定。
 DEFAULT_BACKEND_CANDIDATES = (
     "/AstrBot/data/plugin_data/astrbot_plugin_overstats/overstats_backend",
     "/AstrBot/data/plugin_data/astrbot_plugin_overstats_ztm/overstats_backend",
-    "/AstrBot/data/plugin_data/overstats_full/overstats_backend",
 )
 CLASS_NAME = "ShiquLLMConfig"
 REQUIRED = ("base_url", "api_key", "model")
