@@ -180,8 +180,8 @@
   "dashen_current_season": {
     "description": "【AUTO】当前赛季",
     "type": "int",
-    "hint": "auto 模式下生效。大神当前赛季编号，默认 24。新赛季更新时需修改。",
-    "default": 24
+    "hint": "auto 模式下生效。大神当前赛季编号，默认 26。新赛季更新时需修改。",
+    "default": 26
   },
   "dashen_history_start_season": {
     "description": "【AUTO】历史起始赛季",

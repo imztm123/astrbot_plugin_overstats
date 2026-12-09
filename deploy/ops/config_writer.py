@@ -9,9 +9,119 @@ Overstats 的 config/config.py 是纯 Python 文件，loader.py 仅对 host/port
 """
 from __future__ import annotations
 
+import ast
+import shutil
+import time
 from pathlib import Path
 
 from astrbot.api import logger
+
+# 覆盖写配置前的备份保留份数（只留最近 N 份，避免目录积压）
+_BACKUP_KEEP = 3
+
+
+def _read_py_assignments(path: str | Path, *, class_name: str | None = None) -> dict:
+    """用 ast 安全读取旧 .py 配置里的常量赋值。
+
+    先用 ``ast.parse`` 定位 ``Assign`` / ``AnnAssign`` 节点，再对**单个 value** 做
+    ``ast.literal_eval``——不做整文件求值，避免某一行含不可字面求值的表达式时整体失败。
+
+    Args:
+        path: 目标 .py 文件
+        class_name: 若给定，则只读取该类体内的赋值（用于 dataclass 风格模板）
+    """
+    target = Path(path)
+    if not target.exists():
+        return {}
+    try:
+        tree = ast.parse(target.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning(f"[OverstatsDeploy] 解析旧配置失败（忽略，按面板值生成）: {target} {exc}")
+        return {}
+
+    found: dict = {}
+
+    def _collect(node) -> None:
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    try:
+                        found[tgt.id] = ast.literal_eval(node.value)
+                    except Exception:
+                        pass
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.value is not None:
+                try:
+                    found[node.target.id] = ast.literal_eval(node.value)
+                except Exception:
+                    pass
+
+    for node in tree.body:
+        if class_name and isinstance(node, ast.ClassDef) and node.name == class_name:
+            for sub in node.body:
+                _collect(sub)
+            continue
+        _collect(node)
+    return found
+
+
+def _backup_and_prune(target: Path) -> None:
+    """覆盖前备份为 ``<name>.bak-<时间戳>``，并只保留最近 _BACKUP_KEEP 份。"""
+    if not target.exists():
+        return
+    # 时间戳带毫秒，避免同一秒内连续写入时备份互相覆盖（保留多份历史）
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
+    backup = target.with_name(f"{target.name}.bak-{stamp}")
+    suffix = 0
+    while backup.exists() and suffix < 100:
+        suffix += 1
+        backup = target.with_name(f"{target.name}.bak-{stamp}-{suffix}")
+    try:
+        shutil.copy2(target, backup)
+        logger.info(f"[OverstatsDeploy] 已备份旧配置: {backup.name}")
+    except Exception as exc:
+        logger.warning(f"[OverstatsDeploy] 备份旧配置失败（继续）: {exc}")
+        return
+    try:
+        backups = sorted(
+            (p for p in target.parent.glob(f"{target.name}.bak-*") if p.is_file()),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        for stale in backups[_BACKUP_KEEP:]:
+            try:
+                stale.unlink()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _preserve_panel_empty(config: dict, config_file: Path) -> dict:
+    """面板账号为空、但服务器旧 config.py 里有账号时，沿用旧账号（不覆盖成空）。
+
+    只在大神账号这一项上做保护：账号是"更新后被清空会导致所有指令失效"的高危项。
+    """
+    cfg = dict(config or {})
+    panel_has_accounts = bool(cfg.get("dashen_accounts")) or bool(
+        str(cfg.get("dashen_accounts_bulk") or "").strip()
+    )
+    if panel_has_accounts:
+        return cfg
+    existing = _read_py_assignments(config_file).get("DASHEN_ACCOUNTS")
+    if isinstance(existing, list):
+        accounts = [
+            {"name": a.get("name"), "role_id": a.get("role_id"), "token": a.get("token")}
+            for a in existing
+            if isinstance(a, dict) and a.get("token") and a.get("role_id")
+        ]
+        if accounts:
+            cfg["dashen_accounts"] = accounts
+            logger.warning(
+                f"[OverstatsDeploy] 面板未配置大神账号，已沿用服务器 config.py 中已有的 {len(accounts)} 个账号（未覆盖）"
+            )
+    return cfg
+
 
 # Overstats 默认配置文件的模板（与原项目 config/config.py 保持一致，
 # 仅占位值由本生成器动态填充）。
@@ -337,7 +447,7 @@ def generate_config(config: dict) -> str:
     dashen_failure_cooldown = int(config.get("dashen_account_failure_cooldown_seconds", 60) or 60)
     dashen_max_concurrent = int(config.get("dashen_max_concurrent_requests", 2) or 2)
     ow_guess_asset_root = str(config.get("ow_guess_asset_root", "ow_guess_assets") or "")
-    dashen_current_season = int(config.get("dashen_current_season", 24) or 24)
+    dashen_current_season = int(config.get("dashen_current_season", 26) or 26)
     dashen_history_start_season = int(config.get("dashen_history_start_season", 15) or 15)
     ow_hero_leaderboard_cn_season = int(config.get("ow_hero_leaderboard_cn_season", 4) or 4)
     analysis_proxy = str(config.get("analysis_proxy", "") or "")
@@ -388,6 +498,9 @@ def write_config(backend_dir: str | Path, config: dict) -> tuple[bool, str]:
 
     try:
         config_dir.mkdir(parents=True, exist_ok=True)
+        # 覆盖前先备份（只留最近 3 份），并在面板账号为空时沿用服务器已有账号
+        _backup_and_prune(config_file)
+        config = _preserve_panel_empty(config, config_file)
         content = generate_config(config)
         config_file.write_text(content, encoding="utf-8")
         # 校验生成的文件语法是否合法
@@ -566,6 +679,24 @@ def write_shiqu_config(backend_dir: str | Path, config: dict) -> tuple[bool, str
     config_file = config_dir / "shiqu_config.py"
     try:
         config_dir.mkdir(parents=True, exist_ok=True)
+        _backup_and_prune(config_file)
+        # 逐字段判空回退：面板该项为空、而服务器旧配置有非空值 → 沿用旧值（不写空覆盖）
+        existing = _read_py_assignments(config_file, class_name="ShiquLLMConfig")
+        merged = dict(config or {})
+        for panel_key, old_key in (
+            ("shiqu_llm_api_base", "base_url"),
+            ("shiqu_llm_api_key", "api_key"),
+            ("shiqu_llm_model", "model"),
+        ):
+            if str(merged.get(panel_key) or "").strip():
+                continue
+            old_value = str(existing.get(old_key) or "").strip()
+            if old_value:
+                merged[panel_key] = old_value
+                logger.warning(
+                    f"[OverstatsDeploy] 面板 {panel_key} 为空，已沿用服务器 shiqu_config.py 中的 {old_key}（未覆盖）"
+                )
+        config = merged
         content = generate_shiqu_config(config)
         config_file.write_text(content, encoding="utf-8")
         import py_compile
