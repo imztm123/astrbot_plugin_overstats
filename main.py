@@ -73,7 +73,7 @@ except ImportError:  # 插件作为顶层模块加载时
 
 from astrbot.api import logger
 
-@register("overstats_full", "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.9")
+@register("overstats_full", "YourName", "Overstats 全指令 QQ 机器人插件", "2.7.10")
 class OverstatsPlugin(Star):
     """Overstats 全指令插件。
 

@@ -1,4 +1,4 @@
-# overstats · 社区维护版（v2.7.9）
+# overstats · 社区维护版（v2.7.10）
 
 > ## ⚠️ 声明
 >
@@ -7,12 +7,27 @@
 > - 原作者：**[@Zzzzzzouhang](https://github.com/Zzzzzzouhang)**（插件本体）
 > - 后端服务：[`Zzzzzzouhang/Overstats`](https://github.com/Zzzzzzouhang/Overstats) / [`AddOneSecondL/Overstats`](https://github.com/AddOneSecondL/Overstats)
 > - 维护：**社区维护版**（[`imztm123`](https://github.com/imztm123) 接手维护）
-> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.7.9`
+> - 本仓库：`imztm123/astrbot_plugin_overstats`，版本 `v2.7.10`
 > - 插件包名沿用 `astrbot_plugin_overstats`；市场身份为 `owner/name`（即 `imztm123/astrbot_plugin_overstats`），与原作者的 `Zzzzzzouhang/...` 天然隔离。市场卡片标题为「overstats（社区维护版）」以示区分
 > - 版权与许可沿用原仓库 [LICENSE](./LICENSE)
 >
 
 一款为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 打造的守望先锋数据查询插件，作为桥梁连接由网易大神接口驱动的 [Overstats](https://github.com/AddOneSecondL/Overstats) 后端服务，为群聊带来守望先锋战绩查询与资讯体验。
+
+---
+
+# 📢 最新更新（v2.7.10）
+
+> ⚠️ **升级指引（先看这里）**
+>
+> - **新用户**：按正常流程安装即可，无需额外操作。
+> - **老用户**：本次核心改动在**后端服务**。更新完前端插件后，请务必发送 **`/ow更新后端`**，拉取最新后端代码并自动重启，否则新功能不会生效。
+
+## 本次更新内容
+
+- **修复英雄位置误判**：「是区吗」与单局「AI 锐评」偶尔认错英雄位置的问题已修复——新增当前版本全英雄「位置 + 评估口径」表，并在数据里强制标注位置，重做改位英雄与新英雄不再被归错（例如新英雄被错算进输出位对比）。
+- **修复逐局点评缺失**：「是区吗」偶发只写第 1 局、其余局显示「暂无点评」的问题已修复；同时正文里的英文 `Game 1`、`Game 2` 已统一规范为中文「第 1 局」「第 2 局」。
+- **优化大版本兼容**：遇到本地还没收录的新英雄、新地图时，会自动降级显示（占位图标 / 纯色背景）而不再报错，降低大版本更新后出图失败的风险。
 
 ---
 
