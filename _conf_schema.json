@@ -192,8 +192,8 @@
   "ow_hero_leaderboard_cn_season": {
     "description": "【AUTO】国服英雄榜单赛季",
     "type": "int",
-    "hint": "auto 模式下生效。国服英雄排行榜的赛季编号，默认 4。",
-    "default": 4
+    "hint": "auto 模式下生效。国服英雄排行榜的赛季编号，默认 6。",
+    "default": 6
   },
   "dashen_account_max_requests_per_second": {
     "description": "【AUTO】单账号每秒最大请求数",

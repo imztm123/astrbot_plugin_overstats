@@ -449,7 +449,7 @@ def generate_config(config: dict) -> str:
     ow_guess_asset_root = str(config.get("ow_guess_asset_root", "ow_guess_assets") or "")
     dashen_current_season = int(config.get("dashen_current_season", 26) or 26)
     dashen_history_start_season = int(config.get("dashen_history_start_season", 15) or 15)
-    ow_hero_leaderboard_cn_season = int(config.get("ow_hero_leaderboard_cn_season", 4) or 4)
+    ow_hero_leaderboard_cn_season = int(config.get("ow_hero_leaderboard_cn_season", 6) or 6)
     analysis_proxy = str(config.get("analysis_proxy", "") or "")
     patch_notes_use_proxy = bool(config.get("patch_notes_use_international_proxy", False))
     patch_notes_proxy = str(config.get("patch_notes_international_proxy", "") or "")
